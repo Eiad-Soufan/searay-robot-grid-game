@@ -1,5 +1,14 @@
 import { motion } from "framer-motion";
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Download, Hand, Package, RotateCcw } from "lucide-react";
+import {
+  ArrowDown,
+  ArrowLeft,
+  ArrowRight,
+  ArrowUp,
+  Download,
+  Hand,
+  Package,
+  RotateCcw,
+} from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { csvUrl, fetchState, resetGame, sendCommand } from "./api/client";
@@ -18,6 +27,13 @@ export default function App() {
   // Toast state: {id, type, title, message}
   const [toast, setToast] = useState(null);
   const toastTimer = useRef(null);
+
+  // Keyboard control refs (clean approach)
+  const commandRef = useRef(null);
+  const resetRef = useRef(null);
+  const busyRef = useRef(false);
+  const holdingRef = useRef(null);
+  const solvedRef = useRef(false);
 
   const showToast = (t) => {
     setToast({ id: uid(), ...t });
@@ -38,7 +54,10 @@ export default function App() {
     };
   }, []);
 
-  const holding = gameState?.robot?.holding;
+  const holding = gameState?.robot?.holding || null;
+  const canPick = !holding && !busy && !solved;
+  const canDrop = !!holding && !busy && !solved;
+
 
   const stats = useMemo(() => {
     if (!gameState) return { total: 0, rightCol: 0 };
@@ -56,6 +75,8 @@ export default function App() {
   }, [gameState]);
 
   const safeCommand = async (payload) => {
+    if (solved) return;
+
     try {
       setBusy(true);
       const { res, data } = await sendCommand(payload);
@@ -71,7 +92,6 @@ export default function App() {
       setGameState(data.state);
       setSolved(data.solved);
 
-      // Nice success toast only when solved
       if (data.solved) {
         showToast({
           type: "success",
@@ -92,6 +112,72 @@ export default function App() {
     setBusy(false);
     showToast({ type: "success", title: "Reset", message: "Game state reset." });
   };
+
+  // Keep refs updated for keyboard shortcuts (latest truth, no stale closures)
+  useEffect(() => {
+    commandRef.current = safeCommand;
+    resetRef.current = onReset;
+    busyRef.current = busy;
+    holdingRef.current = gameState?.robot?.holding || null;
+    solvedRef.current = solved;
+  }, [busy, gameState, solved]);
+
+
+  // Keyboard shortcuts: arrows move, H pick, D drop, R reset
+  useEffect(() => {
+    const handler = (e) => {
+      // avoid interfering while typing
+      const tag = (e.target?.tagName || "").toLowerCase();
+      if (tag === "input" || tag === "textarea") return;
+
+      // prevent key-hold repeat spam
+      if (e.repeat) return;
+
+      // ignore while request in-flight
+      if (busyRef.current) return;
+      if (solvedRef.current) return;
+
+      const key = e.key;
+
+      // arrows = move (prevent scroll)
+      if (key === "ArrowUp") {
+        e.preventDefault();
+        return commandRef.current?.({ type: "MOVE", direction: "UP" });
+      }
+      if (key === "ArrowDown") {
+        e.preventDefault();
+        return commandRef.current?.({ type: "MOVE", direction: "DOWN" });
+      }
+      if (key === "ArrowLeft") {
+        e.preventDefault();
+        return commandRef.current?.({ type: "MOVE", direction: "LEFT" });
+      }
+      if (key === "ArrowRight") {
+        e.preventDefault();
+        return commandRef.current?.({ type: "MOVE", direction: "RIGHT" });
+      }
+
+      // H = Pick (only if NOT holding)
+      if (key === "h" || key === "H") {
+        if (holdingRef.current) return;
+        return commandRef.current?.({ type: "PICK" });
+      }
+
+      // D = Drop (only if holding)
+      if (key === "d" || key === "D") {
+        if (!holdingRef.current) return;
+        return commandRef.current?.({ type: "DROP" });
+      }
+
+      // R = Reset
+      if (key === "r" || key === "R") {
+        return resetRef.current?.();
+      }
+    };
+
+    window.addEventListener("keydown", handler, { passive: false });
+    return () => window.removeEventListener("keydown", handler);
+  }, []);
 
   if (!gameState) {
     return (
@@ -117,10 +203,17 @@ export default function App() {
 
           <div className="flex items-center gap-3">
             <div className="hidden sm:block text-sm text-white/70">
-              Right column: <span className="font-semibold text-white">{stats.rightCol}</span> / {stats.total}
+              Right column:{" "}
+              <span className="font-semibold text-white">{stats.rightCol}</span>{" "}
+              / {stats.total}
             </div>
 
-            <div className={`px-3 py-1 rounded-full text-xs border ${solved ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-200" : "border-white/15 bg-white/5 text-white/70"}`}>
+            <div
+              className={`px-3 py-1 rounded-full text-xs border ${solved
+                ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-200"
+                : "border-white/15 bg-white/5 text-white/70"
+                }`}
+            >
               {solved ? "SOLVED" : "IN PROGRESS"}
             </div>
           </div>
@@ -186,7 +279,7 @@ export default function App() {
             <button
               onClick={onReset}
               disabled={busy}
-              className="inline-flex items-center gap-2 rounded-2xl border border-white/10 bg-white/5 px-3 py-2 text-sm text-white/80 hover:bg-white/10 disabled:opacity-50"
+              className="inline-flex items-center gap-2 rounded-2xl border border-white/10 bg-white/5 px-3 py-2 text-sm text-white/80 hover:bg-white/10 disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <RotateCcw className="h-4 w-4" />
               Reset
@@ -198,12 +291,36 @@ export default function App() {
 
             <div className="grid grid-cols-3 gap-3 place-items-center">
               <div />
-              <CmdButton icon={<ArrowUp className="h-5 w-5" />} label="Up" onClick={() => safeCommand({ type: "MOVE", direction: "UP" })} disabled={busy} />
+              <CmdButton
+                icon={<ArrowUp className="h-5 w-5" />}
+                label="Up"
+                onClick={() => safeCommand({ type: "MOVE", direction: "UP" })}
+                disabled={busy || solved}
+
+              />
               <div />
 
-              <CmdButton icon={<ArrowLeft className="h-5 w-5" />} label="Left" onClick={() => safeCommand({ type: "MOVE", direction: "LEFT" })} disabled={busy} />
-              <CmdButton icon={<ArrowDown className="h-5 w-5" />} label="Down" onClick={() => safeCommand({ type: "MOVE", direction: "DOWN" })} disabled={busy} />
-              <CmdButton icon={<ArrowRight className="h-5 w-5" />} label="Right" onClick={() => safeCommand({ type: "MOVE", direction: "RIGHT" })} disabled={busy} />
+              <CmdButton
+                icon={<ArrowLeft className="h-5 w-5" />}
+                label="Left"
+                onClick={() => safeCommand({ type: "MOVE", direction: "LEFT" })}
+                disabled={busy || solved}
+
+              />
+              <CmdButton
+                icon={<ArrowDown className="h-5 w-5" />}
+                label="Down"
+                onClick={() => safeCommand({ type: "MOVE", direction: "DOWN" })}
+                disabled={busy || solved}
+
+              />
+              <CmdButton
+                icon={<ArrowRight className="h-5 w-5" />}
+                label="Right"
+                onClick={() => safeCommand({ type: "MOVE", direction: "RIGHT" })}
+                disabled={busy || solved}
+
+              />
             </div>
           </div>
 
@@ -214,24 +331,30 @@ export default function App() {
                 icon={<Hand className="h-5 w-5" />}
                 label="Pick"
                 onClick={() => safeCommand({ type: "PICK" })}
-                disabled={busy}
+                disabled={!canPick}
               />
               <CmdButton
                 icon={<Package className="h-5 w-5" />}
                 label="Drop"
                 onClick={() => safeCommand({ type: "DROP" })}
-                disabled={busy}
+                disabled={!canDrop}
               />
             </div>
           </div>
 
           <div className="mt-8 rounded-2xl border border-white/10 bg-black/20 p-4">
-            <div className="text-xs uppercase tracking-widest text-white/50">Rules</div>
+            <div className="text-xs uppercase tracking-widest text-white/50">
+              Rules
+            </div>
             <ul className="mt-2 text-sm text-white/75 space-y-1">
               <li>• Red: cannot have circles above it</li>
               <li>• Green: can have any color above it</li>
               <li>• Blue: only Red can be placed above it</li>
             </ul>
+
+            <div className="mt-3 text-xs text-white/50">
+              Shortcuts: ↑↓←→ move • H pick • D drop • R reset
+            </div>
           </div>
         </motion.div>
       </div>
@@ -249,7 +372,7 @@ function CmdButton({ icon, label, onClick, disabled }) {
       disabled={disabled}
       className="w-full inline-flex items-center justify-center gap-2 rounded-2xl border border-white/10
                  bg-white/5 px-4 py-3 text-sm font-semibold text-white/85
-                 hover:bg-white/10 disabled:opacity-50 disabled:hover:bg-white/5"
+                 hover:bg-white/10 disabled:opacity-50 disabled:hover:bg-white/5 disabled:cursor-not-allowed"
       aria-label={label}
       title={label}
     >
