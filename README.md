@@ -55,9 +55,7 @@ The game challenges the user to move a robot across a 3×3 grid, pick and drop c
 │   │   ├── components/
 │   │   │   ├── GridPro.jsx
 │   │   │   ├── Toast.jsx
-│   │   │   ├── SolvedOverlay.jsx
-│   │   │   ├── Controls.jsx
-│   │   │   └── StatusBar.jsx
+│   │   │   └──  SolvedOverlay.jsx 
 │   │   └── App.jsx
 │   ├── index.html
 │   └── package.json
