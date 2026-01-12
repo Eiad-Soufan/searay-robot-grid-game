@@ -75,10 +75,13 @@ export default function App() {
   }, [gameState]);
 
   const safeCommand = async (payload) => {
-    if (solved) return;
+    if (solvedRef.current) return;
+    if (busyRef.current) return; // hard lock
+
+    busyRef.current = true;      // lock immediately
+    setBusy(true);
 
     try {
-      setBusy(true);
       const { res, data } = await sendCommand(payload);
 
       if (!res.ok) {
@@ -100,9 +103,11 @@ export default function App() {
         });
       }
     } finally {
+      busyRef.current = false;   // unlock immediately
       setBusy(false);
     }
   };
+
 
   const onReset = async () => {
     setBusy(true);
@@ -198,7 +203,7 @@ export default function App() {
             <div className="text-xs uppercase tracking-widest text-white/50">
               Searay Take-Home
             </div>
-            <div className="text-xl font-semibold">Robot Grid Control</div>
+            <div className="text-xl font-semibold">Robot Grid Game</div>
           </div>
 
           <div className="flex items-center gap-3">
