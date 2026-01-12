@@ -6,6 +6,7 @@ from .domain import move_robot, pick_circle, drop_circle, state_to_dict, is_solv
 from .serializers import RobotCommandSerializer
 from .storage import get_state, reset_state, add_history, list_history
 from .csv_report import history_to_csv_bytes
+from django.http import HttpResponse
 
 
 @api_view(["GET"])
@@ -65,7 +66,7 @@ def history_csv(request):
     items = list_history()
     csv_bytes = history_to_csv_bytes(items)
 
-    # DRF Response can return bytes, but use HttpResponse-like headers via Response
-    resp = Response(csv_bytes, content_type="text/csv")
+    resp = HttpResponse(csv_bytes, content_type="text/csv; charset=utf-8")
     resp["Content-Disposition"] = 'attachment; filename="movement_history.csv"'
     return resp
+
