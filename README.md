@@ -167,6 +167,3 @@ When solved:
 - Framer Motion is used for smooth, lightweight animations
 - After solving, the board is intentionally locked
 
----
-
-Thank you for the opportunity.
