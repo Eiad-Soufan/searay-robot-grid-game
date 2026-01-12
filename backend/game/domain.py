@@ -168,16 +168,28 @@ def drop_circle(state: GameState) -> Tuple[bool, str]:
 def is_solved(state: GameState) -> bool:
     """
     Interpret "stack them on the right side" as:
-    all circles end up in the last column (col = cols-1), any row, obeying stacking rules.
+    - All circles are in the last column (col = cols-1)
+    - Robot must not be holding a circle
     """
+    # Must have dropped everything
+    if state.robot.holding is not None:
+        return False
+
     target_col = state.cols - 1
+
+    # Ensure no circles exist outside the target column
     for r in range(state.rows):
         for c in range(state.cols):
             if c == target_col:
                 continue
             if len(state.grid[r][c]) > 0:
                 return False
-    return True
+
+    # (Stronger check) ensure all 9 circles are actually in the target column
+    total_in_target = sum(len(state.grid[r][target_col]) for r in range(state.rows))
+    total_all = sum(len(state.grid[r][c]) for r in range(state.rows) for c in range(state.cols))
+    return total_in_target == total_all == 9
+
 
 
 def utc_now_iso() -> str:
