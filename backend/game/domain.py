@@ -4,6 +4,7 @@ from dataclasses import dataclass, asdict
 from datetime import datetime, timezone
 from enum import Enum
 from typing import List, Optional, Dict, Any, Tuple
+import random
 
 
 class Color(str, Enum):
@@ -60,26 +61,23 @@ def state_to_dict(state: GameState) -> Dict[str, Any]:
 def initial_state() -> GameState:
     """
     3x3 grid, total 9 circles: 3 RED, 3 GREEN, 3 BLUE.
-    Each cell starts with 1 circle (no stacks initially) to keep it simple.
+    Each cell starts with 1 circle (no stacks initially).
+    Reset randomizes the distribution.
     """
     rows, cols = 3, 3
 
-    # توزيع ابتدائي ثابت (يمكن تغييره لاحقاً بسهولة)
-    # R G B
-    # G B R
-    # B R G
-    layout = [
-        [Color.RED,   Color.GREEN, Color.BLUE],
-        [Color.GREEN, Color.BLUE,  Color.RED],
-        [Color.BLUE,  Color.RED,   Color.GREEN],
-    ]
+    colors = ([Color.RED] * 3) + ([Color.GREEN] * 3) + ([Color.BLUE] * 3)
+    random.shuffle(colors)
 
     grid: List[List[List[Circle]]] = []
     counter = 1
+    idx = 0
+
     for r in range(rows):
         row_cells: List[List[Circle]] = []
         for c in range(cols):
-            color = layout[r][c]
+            color = colors[idx]
+            idx += 1
             row_cells.append([Circle(id=f"C{counter}", color=color)])
             counter += 1
         grid.append(row_cells)
