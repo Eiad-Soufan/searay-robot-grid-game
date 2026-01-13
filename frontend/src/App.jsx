@@ -264,7 +264,7 @@ export default function App() {
               rel="noreferrer"
             >
               <Download className="h-4 w-4" />
-              Download CSV
+              Download History
             </a>
           </div>
         </motion.div>
